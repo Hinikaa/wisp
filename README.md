@@ -1,7 +1,8 @@
 <div align="center">
   <img src="logo.png" alt="wisp logo" width="110" />
   <h1>wisp</h1>
-  <p>A small Linux shell written in C++17 with Lua 5.4 embedded for config, scripting, and structured pipelines.</p>
+  <p>A small Linux &amp; macOS shell written in C++17 with Lua 5.4 embedded for config, scripting, and structured pipelines.</p>
+  <p><a href="https://wisp-shell.pages.dev"><strong>wisp-shell.pages.dev</strong></a> &middot; <a href="https://github.com/Hinikaa/wisp/releases">Releases</a> &middot; <a href="CHANGELOG.md">Changelog</a></p>
 
   <p>
     <a href="https://github.com/hinikaa/wisp/actions/workflows/ci.yml">
@@ -34,7 +35,7 @@ Everything stays dynamically typed with normal Lua values (`string`, `number`, `
 ### Quick install (Linux x86_64/aarch64 & macOS Apple Silicon)
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Hinikaa/wisp/master/install.sh | sh
+curl -fsSL https://wisp-shell.pages.dev/install.sh | sh
 ```
 
 Release binaries link Lua 5.4 statically so they run across distros without library version mismatches. You can also download `.deb`, `.rpm`, or `.tar.gz` packages directly from the [Releases](https://github.com/hinikaa/wisp/releases) page.

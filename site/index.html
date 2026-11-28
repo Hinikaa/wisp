@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>wisp : A small shell with Lua inside</title>
+  <meta name="description" content="A small Linux and macOS shell in C++17 with Lua 5.4 embedded for config, scripting, and in-process structured pipelines.">
+  <meta property="og:title" content="wisp : A small shell with Lua inside">
+  <meta property="og:description" content="Familiar shell syntax at the prompt. Real Lua tables between pipeline stages. Zero runtime dependencies.">
+  <meta property="og:url" content="https://wisp-shell.pages.dev/">
+  <meta property="og:image" content="https://wisp-shell.pages.dev/og.png">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="wisp : A small shell with Lua inside">
+  <meta name="twitter:description" content="Familiar shell syntax at the prompt. Real Lua tables between pipeline stages. Zero runtime dependencies.">
+  <meta name="twitter:image" content="https://wisp-shell.pages.dev/og.png">
+  <link rel="canonical" href="https://wisp-shell.pages.dev/">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="repl.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="wisp home">
+        <img src="logo.png" width="26" height="26" alt="wisp logo">
+        <span>wisp</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a class="nav-secondary" href="#pipeline">Pipeline</a>
+        <a class="nav-secondary" href="#config">Config</a>
+        <a href="#install">Install</a>
+        <a href="https://github.com/Hinikaa/wisp" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1>A small shell with Lua inside.</h1>
+          <p class="hero-sub">Familiar shell syntax at the prompt. Real Lua tables between pipeline stages. Zero runtime dependencies.</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#install">Install wisp</a>
+            <a class="btn btn-secondary" href="https://github.com/Hinikaa/wisp" target="_blank" rel="noopener">GitHub</a>
+          </div>
+        </div>
+
+        <div class="terminal" id="wisp-terminal" role="region" aria-label="Interactive wisp shell preview">
+          <div class="term-header">
+            <div class="term-title">
+              <span class="term-name">wisp</span>
+              <span class="term-cwd">~/wisp</span>
+            </div>
+            <div class="term-badge" id="term-badge" aria-live="polite">in-process / 0 forks</div>
+          </div>
+
+          <div class="term-presets" id="term-presets" role="toolbar" aria-label="Example commands">
+            <button type="button" class="preset-chip is-active" data-preset="files" data-cmd="files | where name ~= %.cpp$ | sort_by size desc | take 5 | cols name size">files | sort_by</button>
+            <button type="button" class="preset-chip" data-preset="procs" data-cmd="procs | sort_by mem_kb desc | take 4">procs</button>
+            <button type="button" class="preset-chip" data-preset="from_json" data-cmd="printf '[{&quot;name&quot;:&quot;wisp&quot;,&quot;stars&quot;:15,&quot;lang&quot;:&quot;C++17&quot;}]' | from_json">from_json</button>
+            <button type="button" class="preset-chip" data-preset="typo" data-cmd="fiels">typo hint</button>
+            <button type="button" class="preset-chip" data-preset="lua" data-cmd=":1 + 2 * 20">:lua</button>
+          </div>
+
+          <div class="term-output" id="term-output" tabindex="0" aria-live="polite"></div>
+
+          <div class="term-prompt-row">
+            <label class="term-prompt" for="term-input">wisp&gt;</label>
+            <div class="term-input-wrap">
+              <div class="term-ghost" id="term-ghost" aria-hidden="true"><span class="term-ghost-typed" id="term-ghost-typed"></span><span class="term-ghost-hint" id="term-ghost-hint"></span></div>
+              <input
+                type="text"
+                id="term-input"
+                class="term-input"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                placeholder="type a pipeline, :lua expression, or press Tab"
+                aria-label="wisp shell command input"
+              >
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="visual-band" aria-label="Overview metrics">
+      <div class="container">
+        <div class="mist-frame">
+          <img src="mist.webp" alt="Monochrome wisp ribbon" width="1600" height="900" loading="eager">
+        </div>
+
+        <dl class="metrics-strip">
+          <div class="metric-item">
+            <dt class="metric-label">lines of C++17</dt>
+            <dd class="metric-value">3,668</dd>
+          </div>
+          <div class="metric-item">
+            <dt class="metric-label">stripped binary</dt>
+            <dd class="metric-value">420 KB</dd>
+          </div>
+          <div class="metric-item">
+            <dt class="metric-label">startup time</dt>
+            <dd class="metric-value">0.55 ms</dd>
+          </div>
+          <div class="metric-item">
+            <dt class="metric-label">static Lua 5.4</dt>
+            <dd class="metric-value">Linux &amp; macOS</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="section pipeline-section" id="pipeline">
+      <div class="container">
+        <div class="section-intro section-intro-centered">
+          <h2>Structured in-process. Plain text at the edge.</h2>
+          <p>Consecutive Lua stages pass tables directly on the Lua stack. Crossing into a binary on $PATH converts to key=value lines automatically.</p>
+        </div>
+
+        <div class="pipeline-diagram" aria-label="Pipeline execution boundary diagram">
+          <div class="zone zone-native">
+            <div class="zone-head">
+              <span class="zone-title">Native Lua run</span>
+              <span class="zone-meta">0 forks</span>
+            </div>
+
+            <div class="stage-chain" aria-label="In-process Lua stages">
+              <code class="stage-node">files</code>
+              <span class="stage-arrow" aria-hidden="true">-&gt;</span>
+              <code class="stage-node">where name ~= %.cpp$</code>
+              <span class="stage-arrow" aria-hidden="true">-&gt;</span>
+              <code class="stage-node">sort_by size desc</code>
+            </div>
+
+            <div class="zone-foot">
+              <span class="zone-foot-label">Lua table on stack</span>
+              <code class="zone-sample">{ name = "executor.cpp", size = 52770 }</code>
+            </div>
+          </div>
+
+          <div class="boundary-divider" aria-hidden="true">
+            <span class="boundary-line"></span>
+            <span class="boundary-tag">boundary</span>
+            <span class="boundary-line"></span>
+          </div>
+
+          <div class="zone zone-external">
+            <div class="zone-head">
+              <span class="zone-title">External binary</span>
+              <span class="zone-meta">1 fork</span>
+            </div>
+
+            <div class="stage-chain stage-chain-alt" aria-label="External binary examples">
+              <code class="stage-node stage-node-ext">| wc -l</code>
+              <span class="stage-or">or</span>
+              <code class="stage-node stage-node-ext">| grep main</code>
+            </div>
+
+            <div class="zone-foot">
+              <span class="zone-foot-label">key=value text</span>
+              <code class="zone-sample">name=executor.cpp size=52770</code>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section config-section" id="config">
+      <div class="container">
+        <div class="section-intro">
+          <h2>No config DSL. Just Lua 5.4.</h2>
+          <p>Every global function in <code>~/.config/wisp/init.lua</code> becomes a shell command with access to <code>sh()</code>, <code>capture()</code>, and <code>wisp.status</code>.</p>
+        </div>
+
+        <div class="tab-shell" data-tabgroup="config">
+          <div class="tab-bar" role="tablist" aria-label="Configuration and prelude examples">
+            <button type="button" class="tab-btn is-active" role="tab" id="tab-init" aria-selected="true" aria-controls="panel-init">init.lua</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-recipes" aria-selected="false" aria-controls="panel-recipes" tabindex="-1">recipes.lua</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-prelude" aria-selected="false" aria-controls="panel-prelude" tabindex="-1">Built-in prelude</button>
+          </div>
+
+          <div class="surface-panel">
+            <div class="tab-panel is-active" role="tabpanel" id="panel-init" aria-labelledby="tab-init">
+              <pre class="code-block"><code><span class="tok-cm">-- ~/.config/wisp/init.lua</span>
+<span class="tok-kw">function</span> prompt()
+  <span class="tok-kw">local</span> branch = capture(<span class="tok-str">"git branch --show-current 2&gt;/dev/null"</span>)
+  <span class="tok-kw">local</span> git = branch ~= <span class="tok-str">""</span> <span class="tok-kw">and</span> (<span class="tok-str">" ("</span> .. branch .. <span class="tok-str">")"</span>) <span class="tok-kw">or</span> <span class="tok-str">""</span>
+  <span class="tok-kw">local</span> err = wisp.status ~= <span class="tok-num">0</span> <span class="tok-kw">and</span> (<span class="tok-str">" ["</span> .. wisp.status .. <span class="tok-str">"]"</span>) <span class="tok-kw">or</span> <span class="tok-str">""</span>
+  <span class="tok-kw">return</span> <span class="tok-str">"wisp"</span> .. git .. err .. <span class="tok-str">"&gt; "</span>
+<span class="tok-kw">end</span>
+
+<span class="tok-cm">-- Plain command: first arg is pipeline input (nil if none), rest are shell args</span>
+<span class="tok-kw">function</span> greet(_, name)
+  print(<span class="tok-str">"hello, "</span> .. (name <span class="tok-kw">or</span> <span class="tok-str">"world"</span>))
+<span class="tok-kw">end</span>
+
+<span class="tok-cm">-- Aliases are regular functions calling sh()</span>
+<span class="tok-kw">function</span> ll()
+  sh(<span class="tok-str">"ls -la"</span>)
+<span class="tok-kw">end</span></code></pre>
+            </div>
+
+            <div class="tab-panel" role="tabpanel" id="panel-recipes" aria-labelledby="tab-recipes" hidden>
+              <pre class="code-block"><code><span class="tok-cm">-- examples/recipes.lua (load with: source examples/recipes.lua)</span>
+<span class="tok-kw">function</span> top_mem(_, n)
+  <span class="tok-kw">return</span> take(sort_by(procs(), <span class="tok-str">"mem_kb"</span>, <span class="tok-str">"desc"</span>), tonumber(n) <span class="tok-kw">or</span> <span class="tok-num">10</span>)
+<span class="tok-kw">end</span>
+
+<span class="tok-kw">function</span> git_log(_, n)
+  <span class="tok-kw">local</span> out, rc = capture(<span class="tok-str">"git log -n "</span> .. (tonumber(n) <span class="tok-kw">or</span> <span class="tok-num">15</span>) .. <span class="tok-str">" --format='%h\t%an\t%ad\t%s' --date=short"</span>)
+  <span class="tok-kw">if</span> rc ~= <span class="tok-num">0</span> <span class="tok-kw">or</span> out == <span class="tok-str">""</span> <span class="tok-kw">then return</span> {} <span class="tok-kw">end</span>
+  <span class="tok-kw">local</span> rows = {}
+  <span class="tok-kw">for</span> _, line <span class="tok-kw">in</span> ipairs(lines(out)) <span class="tok-kw">do</span>
+    <span class="tok-kw">local</span> hash, author, date, msg = line:match(<span class="tok-str">"([^\t]*)\t([^\t]*)\t([^\t]*)\t(.*)"</span>)
+    <span class="tok-kw">if</span> hash <span class="tok-kw">then</span>
+      rows[#rows + <span class="tok-num">1</span>] = { hash = hash, author = author, date = date, message = msg }
+    <span class="tok-kw">end</span>
+  <span class="tok-kw">end</span>
+  <span class="tok-kw">return</span> rows
+<span class="tok-kw">end</span>
+
+<span class="tok-kw">function</span> json_get(_, url)
+  <span class="tok-kw">if not</span> url <span class="tok-kw">then</span> error(<span class="tok-str">"usage: json_get &lt;url&gt;"</span>) <span class="tok-kw">end</span>
+  <span class="tok-kw">local</span> out, rc = capture(<span class="tok-str">"curl -fsSL '"</span> .. url:gsub(<span class="tok-str">"'"</span>, <span class="tok-str">"'\\''"</span>) .. <span class="tok-str">"'"</span>)
+  <span class="tok-kw">if</span> rc ~= <span class="tok-num">0</span> <span class="tok-kw">then</span> error(<span class="tok-str">"curl failed ("</span> .. rc .. <span class="tok-str">")"</span>) <span class="tok-kw">end</span>
+  <span class="tok-kw">return</span> from_json(out)
+<span class="tok-kw">end</span></code></pre>
+            </div>
+
+            <div class="tab-panel" role="tabpanel" id="panel-prelude" aria-labelledby="tab-prelude" hidden>
+              <div class="prelude-grid">
+                <div class="prelude-group">
+                  <h3>Sources</h3>
+                  <dl class="prelude-list">
+                    <div class="prelude-row">
+                      <dt><code>files</code></dt>
+                      <dd>Directory entries with name, type, size, and mtime</dd>
+                    </div>
+                    <div class="prelude-row">
+                      <dt><code>procs</code></dt>
+                      <dd>Running processes with pid, name, state, and mem_kb</dd>
+                    </div>
+                    <div class="prelude-row">
+                      <dt><code>lines</code></dt>
+                      <dd>Split text or external stdout into a Lua string list</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div class="prelude-group">
+                  <h3>Transforms</h3>
+                  <dl class="prelude-list">
+                    <div class="prelude-row">
+                      <dt><code>where</code></dt>
+                      <dd>Filter rows with ==, !=, ~=, gt, ge, lt, or le</dd>
+                    </div>
+                    <div class="prelude-row">
+                      <dt><code>sort_by</code></dt>
+                      <dd>Sort records by field name ascending or descending</dd>
+                    </div>
+                    <div class="prelude-row">
+                      <dt><code>cols</code></dt>
+                      <dd>Project selected columns while keeping row order</dd>
+                    </div>
+                    <div class="prelude-row">
+                      <dt><code>take</code></dt>
+                      <dd>Keep the first N rows from a table</dd>
+                    </div>
+                    <div class="prelude-row">
+                      <dt><code>skip</code></dt>
+                      <dd>Drop the first N rows from a table</dd>
+                    </div>
+                    <div class="prelude-row">
+                      <dt><code>count</code></dt>
+                      <dd>Return the number of items in a pipeline table</dd>
+                    </div>
+                  </dl>
+                </div>
+
+                <div class="prelude-group">
+                  <h3>Formats</h3>
+                  <dl class="prelude-list">
+                    <div class="prelude-row">
+                      <dt><code>from_json</code></dt>
+                      <dd>Decode JSON input into native Lua tables</dd>
+                    </div>
+                    <div class="prelude-row">
+                      <dt><code>to_json</code></dt>
+                      <dd>Encode Lua tables into compact JSON text</dd>
+                    </div>
+                    <div class="prelude-row">
+                      <dt><code>from_csv</code></dt>
+                      <dd>Parse headered CSV rows into keyed records</dd>
+                    </div>
+                  </dl>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section install-section" id="install">
+      <div class="container">
+        <div class="section-intro">
+          <h2>Install in one line.</h2>
+          <p>Static-Lua binaries run across distros with no shared library mismatches.</p>
+        </div>
+
+        <div class="tab-shell" data-tabgroup="install">
+          <div class="tab-bar" role="tablist" aria-label="Install methods">
+            <button type="button" class="tab-btn is-active" role="tab" id="tab-curl" aria-selected="true" aria-controls="install-panel" data-install="curl">curl</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-homebrew" aria-selected="false" aria-controls="install-panel" data-install="homebrew" tabindex="-1">Homebrew</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-aur" aria-selected="false" aria-controls="install-panel" data-install="aur" tabindex="-1">AUR</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-nix" aria-selected="false" aria-controls="install-panel" data-install="nix" tabindex="-1">Nix</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-pkg" aria-selected="false" aria-controls="install-panel" data-install="pkg" tabindex="-1">deb / rpm</button>
+            <button type="button" class="tab-btn" role="tab" id="tab-source" aria-selected="false" aria-controls="install-panel" data-install="source" tabindex="-1">Source</button>
+          </div>
+
+          <div class="install-box" id="install-panel" role="tabpanel" aria-labelledby="tab-curl">
+            <pre class="install-code"><code id="install-cmd">curl -fsSL https://wisp-shell.pages.dev/install.sh | sh</code></pre>
+            <button type="button" class="btn btn-primary copy-btn" id="copy-install-btn" aria-live="polite">Copy</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-meta">wisp &middot; MIT License</p>
+      <nav class="footer-links" aria-label="Project links">
+        <a href="https://github.com/Hinikaa/wisp" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/Hinikaa/wisp/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://aur.archlinux.org/packages/wisp-shell" target="_blank" rel="noopener">AUR</a>
+        <a href="https://github.com/Hinikaa/homebrew-tap" target="_blank" rel="noopener">Homebrew Tap</a>
+        <a href="https://github.com/Hinikaa/wisp/blob/master/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", function () {
+      /* Config tabs */
+      var configGroup = document.querySelector('[data-tabgroup="config"]');
+      if (configGroup) {
+        var configTabs = Array.prototype.slice.call(configGroup.querySelectorAll('[role="tab"]'));
+        var configPanels = Array.prototype.slice.call(configGroup.querySelectorAll('[role="tabpanel"]'));
+
+        function activateConfigTab(tab, moveFocus) {
+          var targetId = tab.getAttribute("aria-controls");
+          configTabs.forEach(function (btn) {
+            var active = btn === tab;
+            btn.classList.toggle("is-active", active);
+            btn.setAttribute("aria-selected", active ? "true" : "false");
+            btn.tabIndex = active ? 0 : -1;
+          });
+          configPanels.forEach(function (panel) {
+            var active = panel.id === targetId;
+            panel.hidden = !active;
+            panel.classList.toggle("is-active", active);
+          });
+          if (moveFocus) tab.focus();
+        }
+
+        configTabs.forEach(function (tab, idx) {
+          tab.addEventListener("click", function () {
+            activateConfigTab(tab, false);
+          });
+          tab.addEventListener("keydown", function (e) {
+            if (e.key === "ArrowRight") {
+              e.preventDefault();
+              activateConfigTab(configTabs[(idx + 1) % configTabs.length], true);
+            } else if (e.key === "ArrowLeft") {
+              e.preventDefault();
+              activateConfigTab(configTabs[(idx - 1 + configTabs.length) % configTabs.length], true);
+            }
+          });
+        });
+      }
+
+      /* Install tabs + copy */
+      var installCommands = {
+        curl: "curl -fsSL https://wisp-shell.pages.dev/install.sh | sh",
+        homebrew: "brew install hinikaa/tap/wisp",
+        aur: "yay -S wisp-shell",
+        nix: "nix run github:Hinikaa/wisp",
+        pkg: "# Download .deb or .rpm from GitHub Releases\nsudo apt install ./wisp_3.3.0_amd64.deb",
+        source: "git clone https://github.com/Hinikaa/wisp.git && cd wisp\nmake && sudo make install"
+      };
+
+      var installGroup = document.querySelector('[data-tabgroup="install"]');
+      var installCmdEl = document.getElementById("install-cmd");
+      var installPanelEl = document.getElementById("install-panel");
+      var copyBtn = document.getElementById("copy-install-btn");
+      var copyTimer = null;
+
+      if (installGroup && installCmdEl) {
+        var installTabs = Array.prototype.slice.call(installGroup.querySelectorAll('[role="tab"]'));
+
+        function activateInstallTab(tab, moveFocus) {
+          var key = tab.getAttribute("data-install");
+          installTabs.forEach(function (btn) {
+            var active = btn === tab;
+            btn.classList.toggle("is-active", active);
+            btn.setAttribute("aria-selected", active ? "true" : "false");
+            btn.tabIndex = active ? 0 : -1;
+          });
+          if (installCommands[key]) {
+            installCmdEl.textContent = installCommands[key];
+          }
+          if (installPanelEl) {
+            installPanelEl.setAttribute("aria-labelledby", tab.id);
+          }
+          if (copyBtn) {
+            clearTimeout(copyTimer);
+            copyBtn.textContent = "Copy";
+          }
+          if (moveFocus) tab.focus();
+        }
+
+        installTabs.forEach(function (tab, idx) {
+          tab.addEventListener("click", function () {
+            activateInstallTab(tab, false);
+          });
+          tab.addEventListener("keydown", function (e) {
+            if (e.key === "ArrowRight") {
+              e.preventDefault();
+              activateInstallTab(installTabs[(idx + 1) % installTabs.length], true);
+            } else if (e.key === "ArrowLeft") {
+              e.preventDefault();
+              activateInstallTab(installTabs[(idx - 1 + installTabs.length) % installTabs.length], true);
+            }
+          });
+        });
+      }
+
+      if (copyBtn && installCmdEl) {
+        copyBtn.addEventListener("click", function () {
+          var text = installCmdEl.textContent || "";
+          function markCopied() {
+            copyBtn.textContent = "Copied";
+            clearTimeout(copyTimer);
+            copyTimer = setTimeout(function () {
+              copyBtn.textContent = "Copy";
+            }, 1600);
+          }
+
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(markCopied, function () {
+              fallbackCopy(text);
+              markCopied();
+            });
+          } else {
+            fallbackCopy(text);
+            markCopied();
+          }
+        });
+      }
+
+      function fallbackCopy(text) {
+        var area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        try {
+          document.execCommand("copy");
+        } catch (err) {
+          /* ignore */
+        }
+        document.body.removeChild(area);
+      }
+
+      /* Interactive mini-wisp terminal */
+      var terminalEl = document.getElementById("wisp-terminal");
+      var outputEl = document.getElementById("term-output");
+      var inputEl = document.getElementById("term-input");
+      var badgeEl = document.getElementById("term-badge");
+      var ghostEl = document.getElementById("term-ghost");
+      var ghostTypedEl = document.getElementById("term-ghost-typed");
+      var ghostHintEl = document.getElementById("term-ghost-hint");
+      var presetsWrap = document.getElementById("term-presets");
+      var repl = window.WispREPL;
+
+      if (!terminalEl || !outputEl || !inputEl) return;
+
+      var localHistory = [];
+      var historyCursor = -1;
+      var historyDraft = "";
+      var currentHintFull = "";
+      var currentHintSuffix = "";
+
+      function getHistoryList() {
+        if (repl && Array.isArray(repl.history) && repl.history.length > 0) {
+          return repl.history;
+        }
+        return localHistory;
+      }
+
+      function formatMeta(meta) {
+        if (!meta) return "";
+        if (typeof meta === "string") return meta;
+        if (typeof meta.label === "string") return meta.label;
+        if (typeof meta.text === "string") return meta.text;
+        if (typeof meta.forks === "number") {
+          return meta.forks === 0 ? "in-process / 0 forks" : meta.forks + " fork / key=value boundary";
+        }
+        return "";
+      }
+
+      function setBadge(meta) {
+        if (!badgeEl) return;
+        var label = formatMeta(meta);
+        if (!label) return;
+        badgeEl.textContent = label;
+        var isBoundary = /boundary|1 fork|[1-9]\d*\s+fork/i.test(label) && !/\b0 forks?\b/i.test(label);
+        badgeEl.classList.toggle("is-boundary", isBoundary);
+      }
+
+      function updateGhost() {
+        var val = inputEl.value;
+        ghostTypedEl.textContent = val;
+        currentHintFull = "";
+        currentHintSuffix = "";
+
+        if (val && repl && typeof repl.hint === "function") {
+          var raw = repl.hint(val);
+          if (typeof raw === "string" && raw.length > 0) {
+            if (raw.indexOf(val) === 0 && raw.length > val.length) {
+              currentHintFull = raw;
+              currentHintSuffix = raw.slice(val.length);
+            } else if (raw.indexOf(val) !== 0) {
+              currentHintFull = val + raw;
+              currentHintSuffix = raw;
+            }
+          }
+        }
+        ghostHintEl.textContent = currentHintSuffix;
+        ghostEl.scrollLeft = inputEl.scrollLeft;
+      }
+
+      function appendEntry(cmd, result) {
+        if (result && (result.clear || result.kind === "clear")) {
+          outputEl.textContent = "";
+          if (result.meta) setBadge(result.meta);
+          return;
+        }
+
+        var entry = document.createElement("div");
+        entry.className = "term-entry";
+
+        var cmdLine = document.createElement("div");
+        cmdLine.className = "term-cmd-line";
+        var p = document.createElement("span");
+        p.className = "term-cmd-prompt";
+        p.textContent = "wisp>";
+        var c = document.createElement("span");
+        c.className = "term-cmd-text";
+        c.textContent = cmd;
+        cmdLine.appendChild(p);
+        cmdLine.appendChild(c);
+        entry.appendChild(cmdLine);
+
+        var text = "";
+        var isError = false;
+        if (typeof result === "string") {
+          text = result;
+        } else if (result && typeof result === "object") {
+          if (typeof result.output === "string") text = result.output;
+          else if (typeof result.text === "string") text = result.text;
+          else if (typeof result.stdout === "string") text = result.stdout;
+          if (typeof result.stderr === "string" && result.stderr) {
+            text = text ? text + "\n" + result.stderr : result.stderr;
+            isError = true;
+          }
+          if (result.kind === "error" || result.error || result.isError || (typeof result.status === "number" && result.status !== 0)) {
+            isError = true;
+          }
+          if (result.meta) {
+            setBadge(result.meta);
+          } else if (isError) {
+            setBadge(text.indexOf("did you mean") !== -1 ? "in-process / typo hint" : "in-process / error");
+          }
+        }
+
+        if (text) {
+          var pre = document.createElement("pre");
+          pre.className = "term-res" + (isError ? " is-error" : "");
+          pre.textContent = text;
+          entry.appendChild(pre);
+        }
+
+        outputEl.appendChild(entry);
+        outputEl.scrollTop = outputEl.scrollHeight;
+      }
+
+      function runCommand(line, options) {
+        var trimmed = (line || "").trim();
+        if (!trimmed) return;
+
+        var opts = options || {};
+        if (opts.resetOutput) {
+          outputEl.textContent = "";
+        }
+
+        var prevLen = repl && Array.isArray(repl.history) ? repl.history.length : 0;
+        var res = repl && typeof repl.execute === "function"
+          ? repl.execute(trimmed)
+          : { output: "wisp: repl engine not loaded", isError: true, meta: "in-process / 0 forks" };
+
+        if (!repl || !Array.isArray(repl.history) || repl.history.length === prevLen) {
+          if (localHistory[localHistory.length - 1] !== trimmed) {
+            localHistory.push(trimmed);
+          }
+        }
+        historyCursor = -1;
+        historyDraft = "";
+        appendEntry(trimmed, res);
+      }
+
+      /* Sync preset chips with WispREPL.presets when provided */
+      var presetButtons = presetsWrap ? Array.prototype.slice.call(presetsWrap.querySelectorAll(".preset-chip")) : [];
+      if (repl && Array.isArray(repl.presets) && repl.presets.length > 0) {
+        presetButtons.forEach(function (btn, idx) {
+          var label = (btn.textContent || "").trim().toLowerCase();
+          var matched = null;
+          for (var i = 0; i < repl.presets.length; i++) {
+            var item = repl.presets[i];
+            if (item && typeof item === "object") {
+              var itemLabel = String(item.label || item.name || "").toLowerCase();
+              if (itemLabel === label || (label === "typo hint" && itemLabel.indexOf("typo") !== -1)) {
+                matched = item;
+                break;
+              }
+            }
+          }
+          if (!matched && repl.presets[idx]) {
+            matched = repl.presets[idx];
+          }
+          if (matched) {
+            var cmd = typeof matched === "string" ? matched : (matched.cmd || matched.command || matched.line);
+            if (cmd) btn.setAttribute("data-cmd", cmd);
+          }
+        });
+      }
+
+      presetButtons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          presetButtons.forEach(function (b) { b.classList.remove("is-active"); });
+          btn.classList.add("is-active");
+          var cmd = btn.getAttribute("data-cmd");
+          if (cmd) {
+            runCommand(cmd, { resetOutput: true });
+            inputEl.value = "";
+            updateGhost();
+            inputEl.focus();
+          }
+        });
+      });
+
+      function longestCommonPrefix(list) {
+        if (!list.length) return "";
+        var prefix = list[0];
+        for (var i = 1; i < list.length; i++) {
+          while (list[i].indexOf(prefix) !== 0 && prefix.length > 0) {
+            prefix = prefix.slice(0, -1);
+          }
+        }
+        return prefix;
+      }
+
+      inputEl.addEventListener("input", function () {
+        historyCursor = -1;
+        updateGhost();
+      });
+
+      inputEl.addEventListener("scroll", function () {
+        ghostEl.scrollLeft = inputEl.scrollLeft;
+      });
+
+      inputEl.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          var val = inputEl.value;
+          inputEl.value = "";
+          updateGhost();
+          presetButtons.forEach(function (b) { b.classList.remove("is-active"); });
+          runCommand(val);
+          return;
+        }
+
+        if (e.key === "ArrowRight") {
+          var atEnd = inputEl.selectionStart === inputEl.value.length && inputEl.selectionEnd === inputEl.value.length;
+          if (atEnd && currentHintFull) {
+            e.preventDefault();
+            inputEl.value = currentHintFull;
+            inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+            updateGhost();
+          }
+          return;
+        }
+
+        if (e.key === "Tab") {
+          e.preventDefault();
+          if (!repl || typeof repl.complete !== "function") return;
+          var buf = inputEl.value;
+          var comp = repl.complete(buf);
+          if (typeof comp === "string" && comp.length > 0) {
+            inputEl.value = comp;
+            inputEl.setSelectionRange(comp.length, comp.length);
+            updateGhost();
+          } else if (Array.isArray(comp) && comp.length > 0) {
+            if (comp.length === 1) {
+              var only = comp[0];
+              if (only.indexOf(buf) === 0) {
+                inputEl.value = only;
+              } else {
+                var replaced = buf.replace(/[^\s|]+$/, only);
+                inputEl.value = replaced === buf ? buf + only : replaced;
+              }
+              inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+              updateGhost();
+            } else {
+              var lcp = longestCommonPrefix(comp);
+              if (lcp && lcp.length > buf.length && lcp.indexOf(buf) === 0) {
+                inputEl.value = lcp;
+                inputEl.setSelectionRange(lcp.length, lcp.length);
+                updateGhost();
+              } else {
+                var note = document.createElement("pre");
+                note.className = "term-res term-complete-list";
+                note.textContent = comp.join("  ");
+                outputEl.appendChild(note);
+                outputEl.scrollTop = outputEl.scrollHeight;
+              }
+            }
+          } else if (comp && typeof comp === "object") {
+            var nextVal = comp.completed || comp.value || comp.line;
+            if (typeof nextVal === "string") {
+              inputEl.value = nextVal;
+              inputEl.setSelectionRange(nextVal.length, nextVal.length);
+              updateGhost();
+            }
+            var matches = comp.matches || comp.candidates;
+            if (Array.isArray(matches) && matches.length > 1) {
+              var listEl = document.createElement("pre");
+              listEl.className = "term-res term-complete-list";
+              listEl.textContent = matches.join("  ");
+              outputEl.appendChild(listEl);
+              outputEl.scrollTop = outputEl.scrollHeight;
+            }
+          }
+          return;
+        }
+
+        if (e.key === "ArrowUp") {
+          var hist = getHistoryList();
+          if (!hist.length) return;
+          e.preventDefault();
+          if (historyCursor === -1) {
+            historyDraft = inputEl.value;
+            historyCursor = hist.length - 1;
+          } else if (historyCursor > 0) {
+            historyCursor -= 1;
+          }
+          inputEl.value = hist[historyCursor] || "";
+          inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+          updateGhost();
+          return;
+        }
+
+        if (e.key === "ArrowDown") {
+          var histDown = getHistoryList();
+          if (historyCursor === -1) return;
+          e.preventDefault();
+          if (historyCursor < histDown.length - 1) {
+            historyCursor += 1;
+            inputEl.value = histDown[historyCursor] || "";
+          } else {
+            historyCursor = -1;
+            inputEl.value = historyDraft;
+          }
+          inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+          updateGhost();
+        }
+      });
+
+      terminalEl.addEventListener("click", function (e) {
+        if (e.target.closest("button")) return;
+        var sel = window.getSelection ? window.getSelection().toString() : "";
+        if (sel) return;
+        inputEl.focus();
+      });
+
+      /* Pre-seed terminal on first load so aligned table is immediately visible */
+      runCommand("files | where name ~= %.cpp$ | sort_by size desc | take 5 | cols name size", { resetOutput: true });
+      updateGhost();
+    });
+  </script>
+</body>
+</html>
